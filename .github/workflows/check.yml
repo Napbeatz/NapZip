@@ -1,0 +1,65 @@
+name: فحص سريع (بدون نشر)
+
+# يشتغل يدويًا، أو من ورك‑فلو تحديثات Dependabot: نفس فحوصات البناء بدون ما ينشر أي إصدار.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: فحص الواجهة
+    runs-on: ubuntu-latest
+    steps:
+      - name: جلب الملفات
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: تجهيز Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: التحقق من توحّد رقم الإصدار
+        run: node scripts/version.mjs
+
+      - name: فحص كود الواجهة
+        run: for f in src/js/*.js scripts/*.mjs tests/*.mjs; do node --check "$f"; done
+
+      - name: تثبيت الأدوات
+        run: npm ci --no-audit --no-fund
+
+      - name: تجهيز الرموز والخط
+        run: npm run vendor
+
+      - name: تجربة الواجهة في Chrome
+        run: node tests/smoke.mjs
+
+  engine:
+    name: فحص المحرك على ويندوز
+    runs-on: windows-latest
+    steps:
+      - name: جلب الملفات
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: تجهيز Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: تجهيز Rust
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
+      - name: تجهيز محرك 7-Zip الرسمي
+        run: node scripts/engine.mjs x64
+      - name: ضغط وفك وتقسيم وتعديل وكلمات سر وأسماء عربية على ملفات حقيقية
+        shell: bash
+        run: NAPZIP_7Z="$(cygpath -w "$PWD/engine/7z.exe")" cargo test --release --manifest-path core/Cargo.toml
+      - name: تجهيز ملفات الواجهة
+        shell: bash
+        run: |
+          npm ci --no-audit --no-fund
+          npm run vendor
+      - name: حفظ كلمات السر المشفّر وأوامر المستكشف
+        run: cargo test --manifest-path src-tauri/Cargo.toml

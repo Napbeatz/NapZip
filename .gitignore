@@ -1,0 +1,10 @@
+node_modules/
+src/vendor/
+target/
+engine/
+src-tauri/gen/
+*.key
+*.key.pub
+*.pem
+*.pfx
+.env*

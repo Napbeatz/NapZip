@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NapZip</title>
+<link rel="icon" href="img/logo.png">
+<link rel="stylesheet" href="vendor/fonts.css">
+<link rel="stylesheet" href="css/app.css">
+<script src="js/look.js"></script>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><img src="img/logo.png" alt=""><div><b>NapZip</b><small>الملفات المضغوطة</small></div></div>
+  <div class="top-btns">
+    <button id="btnOpen" class="btn sm"><span data-ic="folder-open"></span><span>فتح ملف</span></button>
+    <button id="btnNew" class="btn sm"><span data-ic="file-archive"></span><span>ضغط ملفات</span></button>
+    <button id="btnSettings" class="icon-btn sm" title="الإعدادات" aria-label="الإعدادات"><span data-ic="settings"></span></button>
+  </div>
+  <div class="winctl" id="winctl">
+    <button data-w="min" title="تصغير" aria-label="تصغير"><svg viewBox="0 0 10 10"><path d="M0 5.5h10"/></svg></button>
+    <button data-w="max" title="تكبير" aria-label="تكبير"><svg viewBox="0 0 10 10"><rect x=".5" y=".5" width="9" height="9" rx="1"/></svg></button>
+    <button data-w="close" class="close" title="إغلاق" aria-label="إغلاق"><svg viewBox="0 0 10 10"><path d="M.5.5l9 9M9.5.5l-9 9"/></svg></button>
+  </div>
+</header>
+<div id="updBar" class="upd" hidden>
+  <span class="upd-dot"></span><b id="updTitle"></b><span class="grow"></span>
+  <button id="updNow" class="btn sm primary">تحديث الآن</button>
+  <button id="updLater" class="btn sm ghost">لاحقًا</button>
+</div>
+
+<main class="main">
+  <section id="home" class="home"><div class="home-in">
+    <div class="drop-home">
+      <img src="img/logo.png" alt="">
+      <div>
+        <h2>اسحب ملفاتك إلى هنا</h2>
+        <p>الملف المضغوط يُفتح، والملفات العادية تُضغط.</p>
+        <div class="row">
+          <button id="homeOpen" class="btn primary"><span data-ic="folder-open"></span>فتح ملف مضغوط</button>
+          <button id="homeFiles" class="btn"><span data-ic="files"></span>ضغط ملفات</button>
+          <button id="homeFolder" class="btn"><span data-ic="folder"></span>ضغط مجلد</button>
+        </div>
+      </div>
+    </div>
+    <div class="tools">
+      <button class="tool" id="toolBatch"><span data-ic="copy-check"></span><span><b>عدة ملفات معًا</b><small>فك أو تحويل أو فحص دفعة كاملة</small></span></button>
+      <button class="tool" id="toolSearch"><span data-ic="folder-search"></span><span><b>بحث داخل الملفات</b><small>ابحث عن ملف في كل الملفات المضغوطة</small></span></button>
+      <button class="tool" id="toolConvert"><span data-ic="refresh-cw"></span><span><b>تحويل الصيغة</b><small>مثل RAR إلى ZIP</small></span></button>
+    </div>
+    <div class="recent" id="recent" hidden><h3><span>آخر الملفات</span><button id="recentClear" class="btn sm ghost">مسح القائمة</button></h3><ul id="recentList"></ul></div>
+  </div></section>
+
+  <section id="browse" class="browse" hidden>
+    <div class="bar">
+      <button id="bExtract" class="btn sm primary"><span data-ic="package-open"></span><span id="bExtractT">فك الضغط</span></button>
+      <button id="bExtractTo" class="btn sm"><span data-ic="sliders-horizontal"></span><span>خيارات الفك</span></button>
+      <span class="sep"></span>
+      <button id="bAdd" class="btn sm opt" title="إضافة ملفات"><span data-ic="plus"></span><span>إضافة</span></button>
+      <button id="bRename" class="btn sm opt" title="إعادة تسمية (F2)"><span data-ic="text-cursor-input"></span><span>تسمية</span></button>
+      <button id="bDelete" class="btn sm opt" title="حذف من الملف المضغوط (Delete)"><span data-ic="trash-2"></span><span>حذف</span></button>
+      <span class="sep"></span>
+      <button id="bTest" class="btn sm opt" title="فحص سلامة الملف"><span data-ic="shield-check"></span><span>فحص</span></button>
+      <button id="bConvert" class="btn sm opt" title="تحويل إلى صيغة أخرى"><span data-ic="refresh-cw"></span><span>تحويل</span></button>
+      <span class="grow"></span>
+      <button id="bSide" class="icon-btn sm" title="المعاينة" aria-label="المعاينة"><span data-ic="panel-left"></span></button>
+      <button id="bClose" class="icon-btn sm" title="إغلاق الملف" aria-label="إغلاق الملف"><span data-ic="x"></span></button>
+    </div>
+    <div class="path">
+      <button id="bUp" class="icon-btn sm" title="المجلد السابق" aria-label="المجلد السابق"><span data-ic="arrow-up"></span></button>
+      <nav class="crumbs" id="crumbs" aria-label="المسار"></nav>
+      <label class="search"><span data-ic="search"></span><input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="بحث في هذا الملف" aria-label="بحث في هذا الملف"></label>
+    </div>
+    <div id="notes" class="notes"></div>
+    <div class="cols lhead" id="lhead"></div>
+    <div class="list" id="list" tabindex="0" role="listbox" aria-multiselectable="true" aria-label="محتويات الملف"><div class="vpad" id="vpad"></div></div>
+  </section>
+  <aside id="side" class="side" hidden></aside>
+</main>
+
+<div id="job" class="job" hidden role="status">
+  <div><b id="jobTitle"></b><small id="jobFile"></small></div>
+  <button id="jobStop" class="btn sm">إلغاء</button>
+  <span class="pbar" id="jobBar"><i></i></span>
+</div>
+<footer id="foot" class="foot"></footer>
+<div id="dragCover" class="drag-cover"><div><span data-ic="download"></span><b>أفلت الملفات هنا</b></div></div>
+<div id="ctx" class="ctx" role="menu" hidden></div>
+<div id="toasts" class="toasts" aria-live="polite"></div>
+<div id="modal" class="modal" hidden><div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="mTitle">
+  <div class="m-head"><h3 id="mTitle"></h3><button id="mX" class="m-x" title="إغلاق" aria-label="إغلاق"><span data-ic="x"></span></button></div><div id="mBody" class="m-body"></div><div id="mBtns" class="m-btns"></div></div></div>
+
+<script src="vendor/glyphs.js"></script>
+<script src="js/common.js"></script>
+<script src="js/app.js"></script>
+<script src="js/dialogs.js"></script>
+<script src="js/start.js"></script>
+</body>
+</html>

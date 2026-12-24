@@ -21,7 +21,7 @@ jobs:
       - name: تجهيز Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24
+          node-version: 26
       - name: التحقق من توحّد رقم الإصدار
         run: node scripts/version.mjs
 
@@ -46,7 +46,7 @@ jobs:
       - name: تجهيز Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24
+          node-version: 26
       - name: تجهيز Rust
         uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:

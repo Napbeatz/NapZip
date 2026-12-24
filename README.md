@@ -63,7 +63,7 @@
 
 NapZip is a Tauri 2 app (Rust + plain HTML/CSS/JavaScript) around the official 7-Zip engine. The interface is in Arabic.
 
-Requirements: Windows 10/11, [Rust](https://rustup.rs) (stable), [Node.js](https://nodejs.org) 24, the Visual Studio C++ build tools, and 7-Zip (only to unpack the engine).
+Requirements: Windows 10/11, [Rust](https://rustup.rs) (stable), [Node.js](https://nodejs.org) 26, the Visual Studio C++ build tools, and 7-Zip (only to unpack the engine).
 
 ```powershell
 npm ci

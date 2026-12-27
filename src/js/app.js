@@ -87,7 +87,7 @@ function fileIcon(e){if(e.d)return ic('folder','dir');if(e.r)return ic('app-wind
 const RISK={disguised:'متنكر',script:'سكربت'};
 
 function drawList(){const list=byId('list'),pad=byId('vpad'),n=cur.rows.length;
-  if(!n){pad.style.height='auto';const locked=cur.info&&!cur.info.listing;
+  if(!n){endRename(false);pad.style.height='auto';const locked=cur.info&&!cur.info.listing;
     pad.innerHTML=locked?`<div class="empty">${ic('lock')}<div>أسماء الملفات محمية بكلمة سر.</div><button class="btn primary" id="unlockBtn">إدخال كلمة السر</button></div>`:
       `<div class="empty">${cur.q?ic('search-x'):ic('folder-open')}<div>${cur.q?'لا توجد نتائج.':'لا توجد ملفات هنا.'}</div></div>`;
     const u=byId('unlockBtn');if(u)u.onclick=unlockCurrent;return}
@@ -95,7 +95,7 @@ function drawList(){const list=byId('list'),pad=byId('vpad'),n=cur.rows.length;
   const from=Math.max(0,Math.floor(list.scrollTop/ROW)-8),to=Math.min(n,Math.ceil((list.scrollTop+list.clientHeight)/ROW)+8);let h='';
   for(let i=from;i<to;i++){const e=cur.rows[i],size=e.d?e.ts:e.s,pack=e.d?e.tk:e.k,up=cur.q&&e.p.includes('/')?e.p.slice(0,e.p.lastIndexOf('/')):'';
     h+=`<div class="rw cols${cur.sel.has(e.p)?' on':''}${i===cur.at?' cur':''}" style="top:${i*ROW}px" data-i="${i}" role="option" aria-selected="${cur.sel.has(e.p)}"><span class="nm">${fileIcon(e)}<bdi title="${esc(nameOf(e.p))}">${esc(nameOf(e.p))}</bdi>${e.e?ic('lock','lk'):''}${RISK[e.r]?`<i class="tagx">${RISK[e.r]}</i>`:''}${up?`<small><bdi>${esc(up)}</bdi></small>`:''}</span><span class="num">${size==null||(e.d&&!size)?'':fmtSize(size)}</span><span class="num">${pack?fmtSize(pack):''}</span><span class="num">${esc(e.m)}</span></div>`}
-  pad.innerHTML=h}
+  if(ren){for(const r of $$('.rw',pad))r.remove();pad.insertAdjacentHTML('afterbegin',h);placeRename()}else pad.innerHTML=h}
 /* Marks the selection without rebuilding rows: a rebuilt row would lose the second click of a double-click. */
 function markRows(){for(const r of $$('#vpad .rw')){const i=+r.dataset.i,on=cur.sel.has(cur.rows[i].p);r.classList.toggle('on',on);r.classList.toggle('cur',i===cur.at);r.setAttribute('aria-selected',on)}}
 function drawHead(){const [k,d]=cur.sort;byId('lhead').innerHTML=[['n','الاسم'],['s','الحجم'],['k','بعد الضغط'],['m','آخر تعديل']].map(([x,t])=>`<button data-s="${x}">${t}${x===k?(d>0?ic('chevron-up'):ic('chevron-down')):''}</button>`).join('')}
@@ -164,7 +164,7 @@ function drawSide(){const s=byId('side');s.hidden=!cur.side||!cur.path;if(s.hidd
   setTimeout(async()=>{if(my!==previewN)return;const wait=setTimeout(()=>{if(my===previewN)say(ic('loader'),'جارٍ التحضير…')},250);
     try{const r=await runJob('preview',{path:cur.path,item:one.p});clearTimeout(wait);if(my!==previewN)return;
       if(r.kind==='image'){const im=new Image();im.alt=nameOf(one.p);im.onerror=()=>say(ic('image'),'تعذر عرض الصورة.');im.src=r.data;pv.replaceChildren(im)}
-      else if(r.kind==='text'){const pre=document.createElement('pre');pre.dir='auto';pre.textContent=r.data+(r.cut?'\n\n…':'');pv.replaceChildren(pre)}
+      else if(r.kind==='text'){const pre=document.createElement('pre');pre.dir='auto';pre.tabIndex=0;pre.textContent=r.data+(r.cut?'\n\n…':'');pv.replaceChildren(pre)}
       else if(r.kind==='pdf')await drawPdf(pv,r.data,()=>my===previewN);
       else say(fileIcon(one),r.kind==='big'?'الملف كبير على المعاينة.':'لا توجد معاينة لهذا النوع.')}
     catch(e){clearTimeout(wait);if(my===previewN)say(isPw(e)?ic('lock'):ic('circle-alert'),isPw(e)?'أدخل كلمة السر لمعاينة الملف.':esc(errText(e)))}},160)}
@@ -199,10 +199,27 @@ async function doTest(){const path=cur.path;try{await withPassword(path,()=>work
 async function edit(title,cmd,args,done){const path=cur.path;try{const r=await withPassword(path,()=>work.run(title,cmd,{path,...args}));if(cur.path===path){cur.shown=null;await reload()}if(done)done(r)}catch(e){fail(e)}}
 async function doDelete(){const items=selected();if(!items.length||!cur.info.listing.editable)return;
   if(await ui.confirm('حذف من الملف المضغوط',items.length===1?`سيُحذف "${nameOf(items[0])}" من الملف المضغوط نهائيًا.`:`سيُحذف ${count(items.length,'item')} من الملف المضغوط نهائيًا.`,'حذف'))edit('جارٍ الحذف','delete_items',{items},()=>{cur.sel.clear();drawAll();ui.toast('تم الحذف','success')})}
-async function doRename(){const [p]=selected();if(cur.sel.size!==1||!cur.info.listing.editable)return;const old=nameOf(p);
-  const v=await ui.modal({title:'إعادة تسمية',html:`<div class="f"><label for="rn">الاسم الجديد</label><input id="rn" class="inp" dir="auto" value="${esc(old)}" spellcheck="false"></div>`,
-    buttons:[{text:'حفظ',cls:'primary',fn:(d)=>d(byId('rn').value.trim())},{text:'إلغاء',cls:'ghost',value:null}],onOpen:()=>{const i=byId('rn'),dot=old.lastIndexOf('.');i.focus();i.setSelectionRange(0,dot>0&&!cur.tree.byPath.get(p).d?dot:old.length)}});
-  if(v&&v!==old)edit('جارٍ إعادة التسمية','rename_item',{item:p,name:v},(np)=>{cur.sel=new Set([np]);drawAll()})}
+/* Renaming happens on the row itself: Enter or a click elsewhere saves, Escape cancels.
+   The field sits beside the rows, so redrawing them while scrolling doesn't lose it. */
+let ren=null;
+function doRename(){const [p]=selected();if(ren||cur.sel.size!==1||!cur.info.listing||!cur.info.listing.editable)return;
+  const i=cur.rows.findIndex((e)=>e.p===p),l=byId('list'),y=i*ROW;if(i<0)return;
+  if(work.busy){ui.toast('توجد عملية جارية. انتظر حتى تنتهي أو ألغها.');return}
+  if(y<l.scrollTop)l.scrollTop=y;else if(y+ROW>l.scrollTop+l.clientHeight-14)l.scrollTop=y+ROW-l.clientHeight+14;
+  const old=nameOf(p),dot=old.lastIndexOf('.'),el=document.createElement('input');
+  el.id='rn';el.className='inp rn';el.dir='auto';el.value=old;el.spellcheck=false;el.autocomplete='off';el.setAttribute('aria-label','الاسم الجديد');
+  ren={p,el};cur.at=cur.anchor=i;drawList();byId('vpad').appendChild(el);placeRename();
+  el.focus({preventScroll:true});el.setSelectionRange(0,dot>0&&!cur.tree.byPath.get(p).d?dot:old.length);
+  el.onkeydown=(e)=>{if(e.isComposing)return;if(e.key==='Enter'||e.key==='Escape'){e.preventDefault();endRename(e.key==='Enter');byId('list').focus({preventScroll:true})}};
+  // Switching to another window also blurs the field, but the typing is not finished.
+  el.onblur=()=>{if(document.hasFocus())endRename(true)}}
+function placeRename(){const i=cur.rows.findIndex((e)=>e.p===ren.p);if(i<0)return endRename(false);
+  const nm=$(`#vpad .rw[data-i="${i}"] .nm`);ren.el.style.top=i*ROW+3+'px';if(!nm)return;
+  const start=byId('vpad').getBoundingClientRect().right-$('bdi',nm).getBoundingClientRect().right-9;
+  ren.el.style.insetInlineStart=start+'px';ren.el.style.width=$('bdi',nm).getBoundingClientRect().right+9-nm.getBoundingClientRect().left+'px'}
+function endRename(save){if(!ren)return;const {p,el}=ren,v=el.value.trim();ren=null;el.remove();if(!save||!v||v===nameOf(p))return;
+  edit('جارٍ إعادة التسمية','rename_item',{item:p,name:v},(np)=>{if(cur.sel.size)return;// something else was picked meanwhile
+    cur.sel.add(np);computeRows();const i=cur.rows.findIndex((e)=>e.p===np);if(i>=0)cur.at=cur.anchor=i;drawAll()})}
 async function doAdd(sources){if(!cur.info.listing||!cur.info.listing.editable){ui.toast(ERR.readOnly);return}
   if(!sources)sources=await invoke('pick_files',{title:'اختر ملفات لإضافتها',archives:false});if(!sources.length)return;const folder=cur.dir;
   const names=new Set((cur.tree.dirs.get(folder)||[]).map((e)=>nameOf(e.p).toLowerCase())),same=sources.filter((s)=>names.has(baseName(s).toLowerCase()));
@@ -219,10 +236,18 @@ const rowAt=(e)=>{const r=e.target.closest('.rw');return r?+r.dataset.i:-1};
 byId('list').addEventListener('scroll',()=>requestAnimationFrame(drawList),{passive:true});
 new ResizeObserver(()=>{if(cur.path)drawList()}).observe(byId('list'));
 byId('list').addEventListener('mousedown',(e)=>{const i=rowAt(e);if(i<0){if(e.target===byId('list')||e.target===byId('vpad')){cur.sel.clear();markRows();drawBar();drawSide()}return}
-  if(e.button===2){if(!cur.sel.has(cur.rows[i].p))pick(i)}else if(e.button===0)pick(i,e)});
+  if(e.button===2){if(!cur.sel.has(cur.rows[i].p))pick(i)}
+  else if(e.button===0){again=e.detail===1&&!e.ctrlKey&&!e.shiftKey&&cur.sel.size===1&&cur.sel.has(cur.rows[i].p)&&!!e.target.closest('.nm')&&performance.now()-backAt>300;pick(i,e)}});
+/* One click on the name of the file already selected renames it, as in File Explorer. It waits, in case the click
+   starts a double-click, and the click that only brings the window back to the front doesn't count. */
+let again=false,backAt=-1e4,renT=0;
+window.addEventListener('focus',()=>{backAt=performance.now()});
+for(const n of ['mousedown','keydown'])document.addEventListener(n,()=>clearTimeout(renT),true);
+byId('list').addEventListener('click',(e)=>{const i=rowAt(e);if(!again||i<0||e.detail!==1)return;again=false;const p=cur.rows[i].p;
+  renT=setTimeout(()=>{if(cur.path&&cur.sel.size===1&&cur.sel.has(p)&&byId('modal').hidden&&!work.busy)doRename()},500)});
 byId('list').addEventListener('dblclick',(e)=>{const i=rowAt(e);if(i>=0)openEntry(cur.rows[i])});
 byId('list').addEventListener('contextmenu',(e)=>{e.preventDefault();rowAt(e)>=0?ctxMenu(e.clientX,e.clientY):closeCtx()});
-byId('list').addEventListener('keydown',(e)=>{const n=cur.rows.length;if(!n&&e.key!=='Backspace')return;const page=Math.max(1,Math.floor(byId('list').clientHeight/ROW)-1);
+byId('list').addEventListener('keydown',(e)=>{if(e.target.id==='rn')return;const n=cur.rows.length;if(!n&&e.key!=='Backspace')return;const page=Math.max(1,Math.floor(byId('list').clientHeight/ROW)-1);
   const to={ArrowDown:cur.at+1,ArrowUp:cur.at-1,PageDown:cur.at+page,PageUp:cur.at-page,Home:0,End:n-1}[e.key];
   if(to!=null){e.preventDefault();const i=Math.max(0,Math.min(n-1,cur.sel.size?to:cur.at)),l=byId('list'),y=i*ROW;if(y<l.scrollTop)l.scrollTop=y;else if(y+ROW>l.scrollTop+l.clientHeight-14)l.scrollTop=y+ROW-l.clientHeight+14;pick(i,{shiftKey:e.shiftKey})}
   else if(e.key==='Enter'){e.preventDefault();openEntry(cur.rows[cur.at])}

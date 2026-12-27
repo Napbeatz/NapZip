@@ -156,6 +156,38 @@ const text = (pg, s) => pg.textContent(s);
 
   // edit
   await pg.click('#list .rw:has-text("ملاحظات")'); await pg.keyboard.press('F2');
+  check(!(await pg.isVisible('#modal')) && await pg.evaluate(() => { const i = document.querySelector('#rn'), b = i.getBoundingClientRect(), r = document.querySelector('.rw.on').getBoundingClientRect(); return document.activeElement === i && b.top >= r.top && b.bottom <= r.bottom && b.left >= r.left && b.right <= r.right && i.value.slice(i.selectionStart, i.selectionEnd) === 'ملاحظات'; }), 'F2 renames on the row, not in a window, with the name selected and the extension left out');
+  await shot(pg, 'rename.png');
+  await pg.fill('#rn', 'لا.txt'); await pg.keyboard.press('Escape');
+  check(!(await pg.$('#rn')) && !(await calls(pg, 'rename_item')).length && await pg.$$eval('.rw.on', (x) => x.length) === 1, 'Escape leaves the old name and the selection');
+  await pg.click('#list .rw.on .nm bdi'); await pg.waitForSelector('#rn'); check(true, 'one click on the selected file renames it');
+  await pg.evaluate(() => { const l = document.querySelector('#list'); l.dispatchEvent(new Event('scroll')); }); await pg.waitForTimeout(60);
+  check(await pg.evaluate(() => document.activeElement.id === 'rn'), 'scrolling keeps the name being typed');
+  await pg.keyboard.press('Escape');
+  await pg.click('#list .rw:has-text("جدول") .nm bdi'); await pg.waitForTimeout(650);
+  check(!(await pg.$('#rn')), 'the click that selects a file does not rename it');
+  await pg.dblclick('#list .rw.on .nm bdi'); await pg.waitForTimeout(650);
+  check(!(await pg.$('#rn')) && (await calls(pg, 'open_item')).length === 1, 'a double-click on the selected file opens it, without renaming');
+  await pg.evaluate(() => { window.__calls.length = 0; });
+  await pg.click('#list .rw:has-text("ملاحظات")'); await pg.keyboard.press('F2');
+  await pg.fill('#rn', 'ملاحظات جديدة.txt'); await pg.click('#list .rw:has-text("جدول")');
+  await pg.waitForSelector('#list .rw:has-text("ملاحظات جديدة")');
+  check((await calls(pg, 'rename_item')).length === 1 && (await text(pg, '.rw.on')).includes('جدول'), 'a click elsewhere saves the name and keeps the new selection');
+  await pg.click('#list .rw:has-text("ملاحظات")'); await pg.keyboard.press('F2');
+  await pg.fill('#rn', 'ملاحظات.txt'); await pg.keyboard.press('Enter');
+  await pg.waitForSelector('#list .rw.on:has-text("ملاحظات.txt")');
+
+  // select all, also with an Arabic keyboard (Ctrl+A arrives as Ctrl+ش)
+  const all = (arabic) => arabic ? pg.evaluate(() => { const e = new KeyboardEvent('keydown', { key: 'ش', code: 'KeyA', ctrlKey: true, bubbles: true, cancelable: true }); document.activeElement.dispatchEvent(e); return e.defaultPrevented; }) : pg.keyboard.press('Control+a');
+  for (const arabic of [false, true]) {
+    const kb = arabic ? 'Arabic' : 'English';
+    await pg.click('#list .rw:has-text("ملاحظات")'); await pg.waitForSelector('#pv pre');
+    await pg.click('#pv pre'); const stopped = await all(arabic);
+    check(await pg.evaluate(() => { const s = getSelection(), p = document.querySelector('#pv pre'); return s.toString().trim() === p.textContent.trim() && p.contains(s.anchorNode) && p.contains(s.focusNode); }) && stopped !== false && await pg.$$eval('.rw.on', (x) => x.length) === 1, `select all in the preview takes its text only (${kb} keyboard)`);
+    await pg.focus('#list'); await all(arabic);
+    check(await pg.$$eval('.rw.on', (x) => x.length) === 7 && !(await pg.evaluate(() => getSelection().toString())), `select all in the list takes every file, and no text (${kb} keyboard)`);
+  }
+  await pg.click('#list .rw:has-text("ملاحظات")'); await pg.keyboard.press('F2');
   await pg.fill('#rn', 'ملاحظات جديدة.txt'); await pg.keyboard.press('Enter');
   await pg.waitForSelector('#list .rw.on:has-text("ملاحظات جديدة")'); check(true, 'F2 renames');
   await pg.focus('#list'); await pg.keyboard.press('Delete'); await pg.click('#mBtns .primary');

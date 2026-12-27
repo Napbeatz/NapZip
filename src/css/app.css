@@ -206,7 +206,7 @@ body.dragging .drop-home{border-color:var(--acc);background:var(--sel)}
 .lhead button:hover{color:var(--tx)}
 .lhead .ic{width:13px;height:13px}
 .list{flex:1;min-height:0;overflow:auto;scrollbar-gutter:stable;padding:4px 16px 10px;outline:none}
-.list:focus-visible{outline:0}
+.list:focus-visible,.side-b pre:focus-visible{outline:0}
 .vpad{position:relative}
 .rw{position:absolute;inset-inline:0;height:36px;border-radius:9px;cursor:default;border:1px solid transparent}
 .rw:hover{background:var(--card)}
@@ -214,6 +214,8 @@ body.dragging .drop-home{border-color:var(--acc);background:var(--sel)}
 .list:focus-visible .rw.cur{border-color:var(--acc)}
 .rw .nm{display:flex;align-items:center;gap:9px;min-width:0}
 .rw .nm bdi{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.inp.rn{position:absolute;z-index:2;height:30px;padding:0 8px;border-radius:8px;border-color:var(--acc)}
+.inp.rn:focus-visible{outline:0}
 .rw .nm small{color:var(--tx3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:0 1 auto;min-width:0}
 .rw .ic{width:19px;height:19px;color:var(--tx3)}
 .rw .dir{color:var(--amb)}.rw .f-img{color:#3fb68b}.rw .f-doc{color:var(--acc)}.rw .f-run{color:var(--red)}.rw .f-arc{color:var(--amb)}

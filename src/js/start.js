@@ -18,12 +18,12 @@ async function takePaths(paths,verb){if(!paths.length)return;if(verb==='compress
   compressDialog(s.all)}
 async function takeTasks(){for(const t of await invoke('take_tasks'))await takePaths(t.paths,t.verb).catch(fail)}
 
-document.addEventListener('keydown',(e)=>{if(!byId('modal').hidden)return;const k=e.key.toLowerCase(),c=e.ctrlKey||e.metaKey,typing=e.target.matches('input,textarea,select');
+document.addEventListener('keydown',(e)=>{if(!byId('modal').hidden||e.target.id==='rn')return;const k=keyOf(e),c=e.ctrlKey||e.metaKey,typing=e.target.matches('input,textarea,select');
   if(c&&k==='o'){e.preventDefault();openPicker()}else if(c&&k==='n'){e.preventDefault();newArchive(false)}else if(c&&k===','){e.preventDefault();openSettings()}
   if(!cur.path)return;
   if(c&&k==='f'){e.preventDefault();byId('q').focus();byId('q').select()}
   else if(c&&k==='e'){e.preventDefault();byId('bExtract').click()}
-  else if(c&&k==='a'&&!typing){e.preventDefault();cur.sel=new Set(cur.rows.map((r)=>r.p));drawList();drawBar();drawSide()}
+  else if(c&&k==='a'&&!typing&&!e.target.closest('pre')){getSelection().removeAllRanges();cur.sel=new Set(cur.rows.map((r)=>r.p));drawList();drawBar();drawSide()}
   else if(e.key==='Delete'&&!typing)doDelete();else if(e.key==='F2'&&!typing)doRename();
   else if(e.key==='Escape'){if(cur.q){byId('q').value='';cur.q='';drawAll();byId('list').focus()}else if(cur.sel.size){cur.sel.clear();drawList();drawBar();drawSide()}}
   else if(e.key==='ArrowDown'&&e.target.id==='q'){e.preventDefault();byId('list').focus()}});

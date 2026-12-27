@@ -59,4 +59,8 @@ function initTitleBar(bar){const W=TAURI.window&&TAURI.window.getCurrentWindow&&
     e.preventDefault();if(e.detail===2&&mx)W.toggleMaximize();else W.startDragging()})}
 /* The browser's own menu (reload, save as…) has no place in an app. */
 document.addEventListener('contextmenu',(e)=>{if(!e.target.closest('input,textarea,pre'))e.preventDefault()});
-document.addEventListener('keydown',(e)=>{if(e.key==='F5'||((e.ctrlKey||e.metaKey)&&['r','p','u','s','g','j'].includes(e.key.toLowerCase())))e.preventDefault()});
+/* The shortcut letter, also when the keyboard is on Arabic: Ctrl+A arrives there as Ctrl+ش. */
+const keyOf=(e)=>/^[\x21-\x7e]$/.test(e.key)?e.key.toLowerCase():/^Key[A-Z]$/.test(e.code)?e.code[3].toLowerCase():e.code==='Comma'?',':e.key.toLowerCase();
+document.addEventListener('keydown',(e)=>{if(e.key==='F5'||((e.ctrlKey||e.metaKey)&&['r','p','u','s','g','j'].includes(keyOf(e))))e.preventDefault();
+  // Select all never spreads over the whole window: only a field, or the previewed text being read.
+  else if((e.ctrlKey||e.metaKey)&&keyOf(e)==='a'&&!e.target.matches('input,textarea')){e.preventDefault();const t=e.target.closest('pre');if(t)getSelection().selectAllChildren(t)}});

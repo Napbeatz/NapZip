@@ -1,6 +1,6 @@
 {
   "name": "napzip",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "NapZip — open, create and convert compressed files on Windows",
   "license": "MIT",

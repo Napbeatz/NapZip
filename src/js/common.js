@@ -1,6 +1,6 @@
 /* NapZip — shared by the main window and the small one */
 'use strict';
-const APP_VERSION='1.0.0';
+const APP_VERSION='1.0.1';
 const REPO='https://github.com/Napbeatz/NapZip';
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)],byId=(id)=>document.getElementById(id);
 const esc=(s)=>String(s??'').replace(/[&<>"']/g,(c)=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));

@@ -60,16 +60,21 @@ const mock = (demo) => {
           return { path: a.path, name: n, stem: n.replace(/\.\w+$/, ''), locked, listing: locked ? null : JSON.parse(JSON.stringify(/كبير/.test(n) ? demo.big : main)) }; }
         case 'unlock': if (a.password !== '123') return false; unlocked.add(a.path); return true;
         case 'preview': if (/pdf$/.test(a.item)) return { kind: 'pdf', data: demo.pdf, cut: false }; if (/jpg$/.test(a.item)) return { kind: 'image', data: 'data:image/png;base64,' + demo.photo, cut: false }; return { kind: 'text', data: 'اجتماع اليوم الساعة 10\n<b>مراجعة الجداول</b>', cut: false };
-        case 'extract': if (/سري/.test(a.path) && !unlocked.has(a.path)) throw 'needPassword';
+        case 'extract': if (/ناقص/.test(a.path) && !window.__nas) throw 'partial:D:\\out\\ناقص'; if (/سري/.test(a.path) && !unlocked.has(a.path)) throw 'needPassword';
           for (let i = 0; i <= 100; i += 20) { emit('job', { id: a.id, pct: i, file: 'صور/المعمل 1.jpg' }); await wait(window.__slow || 4); if (window.__cancelled) throw 'cancelled'; }
-          return { folder: 'D:\\out', select: null, files: 8, warnings: [] };
+          return { folder: 'D:\\out', select: null, files: 8, warnings: [], kept: !!(a.recycle && window.__nas) };
         case 'cancel_job': window.__cancelled = true; return null;
         case 'compress': if (window.__exists) { window.__exists = false; throw 'exists'; } return { file: a.opts.dest, parts: a.opts.volume ? 3 : 1, size: 5e6, sourceSize: 2e7, skipped: [] };
         case 'convert': return { file: a.opts.dest, parts: 1, size: 5e6, sourceSize: 2e7, skipped: [] };
         case 'test_archive': if (/تالف/.test(a.path)) throw 'damaged'; return null;
-        case 'delete_items': main = { ...main, entries: main.entries.filter((e) => !a.items.some((i) => e.p === i || e.p.startsWith(i + '/'))) }; return null;
-        case 'rename_item': { const to = a.item.replace(/[^/]+$/, a.name); main = { ...main, entries: main.entries.map((e) => ({ ...e, p: e.p === a.item ? to : e.p })) }; return to; }
-        case 'add_files': return null;
+        case 'undo_edit': main = window.__before; return null;
+        case 'close_now': window.__closed = true; return null;
+        case 'held_changed': return window.__held || [];
+        case 'held_save': if (a.to === null) { if (window.__heldErr) { const e = window.__heldErr; window.__heldErr = null; throw e; } window.__held = []; return null; } window.__held = []; return a.to + '\\x.txt';
+        case 'held_ignore': window.__held = []; return null;
+        case 'delete_items': window.__before = main; main = { ...main, entries: main.entries.filter((e) => !a.items.some((i) => e.p === i || e.p.startsWith(i + '/'))) }; return { value: null, undo: true };
+        case 'rename_item': { const to = a.item.replace(/[^/]+$/, a.name); main = { ...main, entries: main.entries.map((e) => ({ ...e, p: e.p === a.item ? to : e.p })) }; return { value: to, undo: true }; }
+        case 'add_files': return { value: null, undo: false };
         case 'open_item': return null;
         case 'search_archives': emit('search-hit', { path: 'D:\\أرشيف\\تدريب.zip', name: 'تدريب.zip', items: [demo.main.entries[3]], count: 1, problem: null }); emit('search-hit', { path: 'D:\\x.zip', name: 'x.zip', items: [], count: 0, problem: 'locked' }); return 1;
         case 'sort_paths': { const arc = a.paths.filter((p) => /\.(zip|7z|rar)$/.test(p)); return { archives: arc, all: a.paths, other: arc.length < a.paths.length, folders: a.paths.some((p) => !/\.\w+$/.test(p)) }; }
@@ -82,7 +87,7 @@ const mock = (demo) => {
         case 'vault_add': vault.push(a.label); return null;
         case 'vault_remove': vault.splice(a.id, 1); return null;
         case 'take_tasks': return window.__tasks ? window.__tasks.splice(0) : [];
-        case 'check_update': return null;
+        case 'check_update': if (a.auto) window.__auto = true; await wait(window.__updWait || 1); if (window.__upd === 'fail') throw 'x'; return window.__upd || null;
         default: return null;
       }
     } },
@@ -221,7 +226,7 @@ const text = (pg, s) => pg.textContent(s);
   await pg.fill('#pw', '123'); await pg.keyboard.press('Enter'); await pg.waitForSelector('#list .rw');
   check(true, 'the right password opens the archive');
   await drop(pg, ['D:\\تالف.zip']); await pg.waitForFunction(() => document.querySelector('#mBody').textContent.includes('تالف'));
-  check(await pg.isVisible('#list .rw'), 'a damaged file is explained, and the open one stays'); 
+  check(await pg.isVisible('#list .rw'), 'a damaged file is explained, and the open one stays');
   check(!errors.length, errors.join(' | ') || 'no console errors (light)');
   await ctx.close();
 }
@@ -263,6 +268,68 @@ const text = (pg, s) => pg.textContent(s);
   check((await text(pg, '#list .rw.on')).includes('المعمل 1'), 'a result opens its archive on that file');
   await pg.click('#bConvert'); await pg.click('#mBtns .primary'); await pg.waitForSelector('.toast.success'); check((await calls(pg, 'convert')).length === 1, 'convert runs');
   check(!errors.length, errors.join(' | ') || 'no console errors (dialogs)');
+  await ctx.close();
+}
+
+// ---------------- tabs, undo, changed files, closing, updates
+{
+  const { pg, errors, ctx } = await page();
+  const names = () => pg.$$eval('#tabs .tab bdi', (b) => b.map((x) => x.textContent).join());
+  await drop(pg, ['D:\\أ\\واحد.zip']); await pg.waitForSelector('#list .rw');
+  await pg.dblclick('#list .rw:has-text("صور")'); await pg.click('#list .rw:has-text("المعمل 2")');
+  await pg.evaluate(() => { window.__tasks = [{ verb: 'open', paths: ['D:\\ب\\اثنان.zip'] }]; window.__emit('tasks'); });
+  await pg.waitForFunction(() => document.querySelectorAll('#tabs .tab').length === 2);
+  check(await names() === 'واحد.zip,اثنان.zip' && (await text(pg, '#tabs .on')).includes('اثنان') && (await text(pg, '#crumbs')).includes('اثنان'), 'a second archive opens in its own tab');
+  await shot(pg, 'tabs.png');
+  await pg.click('#tabs .tab:first-child [role=tab]');
+  check((await text(pg, '#crumbs')).includes('صور') && (await text(pg, '#list .rw.on')).includes('المعمل 2'), 'the first one is still open, in the same folder with the same selection');
+  await pg.keyboard.press('Control+Tab'); check((await text(pg, '#crumbs')).includes('اثنان'), 'Ctrl+Tab goes to the next one');
+  await drop(pg, ['D:\\أ\\واحد.zip']); await pg.click('#mBtns .primary'); await pg.waitForFunction(() => cur.info.name === 'واحد.zip');
+  check(await names() === 'واحد.zip,اثنان.zip', 'opening the same file again goes to its tab');
+  await pg.evaluate(() => { window.__slow = 150; }); await pg.click('#crumbs button'); await pg.keyboard.press('Escape');
+  await pg.click('#bExtract'); await pg.waitForSelector('#job:not([hidden])');
+  await pg.evaluate(() => { window.__tasks = [{ verb: 'open', paths: ['D:\\ثلاثة.zip'] }]; window.__emit('tasks'); });
+  await pg.waitForFunction(() => cur.info && cur.info.name === 'ثلاثة.zip'); check(await pg.isVisible('#job'), 'an archive opens while a job runs on another');
+  await pg.evaluate(() => window.__emit('close-asked')); await pg.waitForSelector('#ask:not([hidden])');
+  await shot(pg, 'closing.png');
+  await pg.click('#ask .primary'); check(!(await pg.evaluate(() => window.__closed)) && await pg.isVisible('#job'), 'closing in the middle of a job asks, and can be called off');
+  await pg.waitForSelector('.toast.success'); await pg.evaluate(() => { window.__slow = 0; }); await noToasts(pg);
+  await pg.click('#tabs .on [data-x]'); check(await pg.$$eval('#tabs .tab', (t) => t.length) === 2, 'a tab closes with its button');
+  await pg.click('#brand'); check(await pg.isVisible('#home') && await pg.isVisible('#tabs'), 'the home screen, with the open files still there');
+  await shot(pg, 'home-tabs.png');
+  await pg.click('#tabs .tab:first-child [role=tab]');
+
+  await pg.click('#list .rw:has-text("ملاحظات")'); await pg.keyboard.press('Delete'); await pg.click('#mBtns .primary');
+  await pg.waitForFunction(() => document.querySelectorAll('#list .rw').length === 6);
+  await pg.click('.toast button'); await pg.waitForFunction(() => document.querySelectorAll('#list .rw').length === 7); check(true, 'a deleted file comes back with undo');
+  await pg.click('#list .rw:has-text("ملاحظات")'); await pg.keyboard.press('Delete'); await pg.click('#mBtns .primary');
+  await pg.waitForFunction(() => document.querySelectorAll('#list .rw').length === 6); await pg.keyboard.press('Control+z');
+  await pg.waitForFunction(() => document.querySelectorAll('#list .rw').length === 7); check(true, 'and with Ctrl+Z'); await noToasts(pg);
+  await pg.fill('#q', '٢٠٢٦'); await pg.waitForFunction(() => document.querySelectorAll('#list .rw').length === 1); check(true, 'Arabic digits find English ones'); await pg.keyboard.press('Escape');
+
+  await pg.evaluate(() => { window.__heldErr = 'busy'; window.__held = [{ id: '1-1', time: 5, item: 'صور/خطاب.docx', archive: 'D:\\ب\\اثنان.zip' }]; window.dispatchEvent(new Event('focus')); });
+  await pg.waitForSelector('#ask:not([hidden])'); await shot(pg, 'changed.png');
+  await pg.click('#ask .primary'); await pg.waitForSelector('#ask .msg'); check((await text(pg, '#ask .msg')).includes('برنامج آخر'), 'a change that cannot be saved is explained, and not lost');
+  await pg.click('#ask .primary'); await pg.waitForSelector('.toast.success'); check((await calls(pg, 'held_save')).at(-1).to === null, 'a file changed after it was opened goes back into its archive'); await noToasts(pg);
+
+  await pg.click('#btnNew'); await pg.waitForSelector('#cPw'); await pg.fill('#cPw', 'abc'); await pg.mouse.click(5, 400);
+  await pg.waitForSelector('#ask:not([hidden])'); await pg.keyboard.press('Escape'); check(await pg.inputValue('#cPw') === 'abc' && await pg.isVisible('#modal'), 'a click outside does not lose what was typed');
+  await pg.keyboard.press('Escape'); await pg.click('#ask .btn:last-child'); check(!(await pg.isVisible('#modal')), 'and it can still be closed without saving');
+  await drop(pg, ['D:\\ناقص.zip']); await pg.click('#mBtns .primary'); await pg.waitForFunction(() => cur.info.name === 'ناقص.zip'); await pg.click('#bExtract'); await pg.waitForFunction(() => document.querySelector('#mTitle').textContent.includes('جزء'));
+  await pg.click('#mBtns .primary'); check((await calls(pg, 'reveal')).at(-1).path === 'D:\\out\\ناقص', 'a damaged archive says what came out, and where');
+  await pg.evaluate(() => { window.__nas = true; }); await pg.click('#bExtractTo'); await pg.check('#xRec'); await pg.click('#mBtns .primary'); await pg.waitForSelector('.toast'); check((await text(pg, '#toasts')).includes('بقي الأصل') && (await names()).includes('ناقص'), 'says so when the original could not go to the Recycle Bin'); await noToasts(pg);
+
+  const upd = async () => { await pg.click('#btnSettings'); await pg.click('#setUpd'); };
+  await pg.evaluate(() => { window.__updWait = 300; }); await upd(); check((await text(pg, '#mBody')).includes('جارٍ البحث'), 'looking for an update shows at once');
+  await pg.waitForFunction(() => document.querySelector('#mBody').textContent.includes('أحدث إصدار')); check(true, 'and says when there is none'); await pg.click('#mBtns .primary');
+  await pg.evaluate(() => { window.__upd = { version: '9.9.9', notes: '# x\n\n## ✨ الجديد\n\n- **ميزة:** وصف <b>\n' }; }); await upd();
+  await pg.waitForSelector('.md li'); check((await text(pg, '#mTitle')).includes('9.9.9') && (await text(pg, '.md li')) === 'ميزة: وصف <b>' && await pg.isVisible('#updBar'), 'an update opens in a window with what is new');
+  await shot(pg, 'update.png'); await pg.click('#mBtns .ghost');
+  await pg.evaluate(() => { window.__upd = 'fail'; }); await upd(); await pg.waitForFunction(() => document.querySelector('#mBody').textContent.includes('تعذر الوصول')); await pg.click('#mBtns .primary');
+  const log = await pg.evaluate(() => { logErr('extract', 'failed:D:\\سري\\خطاب سارة.docx: Access is denied. (os error 5)'); logErr('x', 'partial:D:\\سري'); logJs(new TypeError('bad "D:/سري" سارة')); return logRead().join('\n'); });
+  check(!/سري|سارة|خطاب|D:/.test(log) && log.includes('os error 5'), 'the error log has no file names');
+  await pg.evaluate(() => window.__emit('close-asked')); await pg.waitForFunction(() => window.__closed); check(true, 'with nothing to lose, the window closes at once');
+  check(!errors.length, errors.join(' | ') || 'no console errors (tabs)');
   await ctx.close();
 }
 

@@ -1,7 +1,7 @@
 ﻿; NapZip — installer hooks (current user only, no administrator rights)
 ;  - registers the archive file type and lists NapZip in "Open with" and in
 ;    Windows' Default apps page; it never takes over a file type by itself
-;  - adds the commands to File Explorer's right-click menu
+;  - adds one "NapZip" menu to File Explorer's right-click menu
 ; The installer is a 32-bit program: SetRegView 64 writes where Explorer reads.
 
 !define NZ_PROGID "NapZip.Archive"
@@ -16,16 +16,34 @@
   WriteRegStr HKCU "${KEY}\command" "" '"$INSTDIR\${MAINBINARYNAME}.exe" ${ARG} "%1"'
 !macroend
 
+; The menu itself. For archives it has the same key name as the one for every
+; file ("*"): Explorer then shows only the first, which has all the commands.
+!macro NZ_MENU KEY
+  WriteRegStr HKCU "${KEY}" "MUIVerb" "NapZip"
+  WriteRegStr HKCU "${KEY}" "SubCommands" ""
+  WriteRegStr HKCU "${KEY}" "Icon" "$INSTDIR\${MAINBINARYNAME}.exe,0"
+  WriteRegStr HKCU "${KEY}" "MultiSelectModel" "Player"
+!macroend
+
+!macro NZ_COMPRESS KEY
+  !insertmacro NZ_VERB "${KEY}\shell\3Zip" "ضغط إلى ZIP" "--zip"
+  !insertmacro NZ_VERB "${KEY}\shell\4Options" "ضغط بخيارات…" "--compress"
+!macroend
+
 !macro NZ_EXT_ADD EXT
   WriteRegStr HKCU "Software\Classes\.${EXT}\OpenWithProgids" "${NZ_PROGID}" ""
   WriteRegStr HKCU "${NZ_CAP}\FileAssociations" ".${EXT}" "${NZ_PROGID}"
-  !insertmacro NZ_VERB "Software\Classes\SystemFileAssociations\.${EXT}\shell\NapZip1Here" "NapZip: فك هنا" "--here"
-  !insertmacro NZ_VERB "Software\Classes\SystemFileAssociations\.${EXT}\shell\NapZip2Folder" "NapZip: فك في مجلد باسمه" "--folder"
+  !insertmacro NZ_MENU "Software\Classes\SystemFileAssociations\.${EXT}\shell\NapZip"
+  !insertmacro NZ_VERB "Software\Classes\SystemFileAssociations\.${EXT}\shell\NapZip\shell\1Here" "فك هنا" "--here"
+  !insertmacro NZ_VERB "Software\Classes\SystemFileAssociations\.${EXT}\shell\NapZip\shell\2Folder" "فك في مجلد باسمه" "--folder"
+  !insertmacro NZ_COMPRESS "Software\Classes\SystemFileAssociations\.${EXT}\shell\NapZip"
 !macroend
 
 !macro NZ_EXT_REMOVE EXT
   DeleteRegValue HKCU "Software\Classes\.${EXT}\OpenWithProgids" "${NZ_PROGID}"
   DeleteRegKey /ifempty HKCU "Software\Classes\.${EXT}\OpenWithProgids"
+  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.${EXT}\shell\NapZip"
+  ; 1.0.x: four separate commands
   DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.${EXT}\shell\NapZip1Here"
   DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.${EXT}\shell\NapZip2Folder"
   DeleteRegKey /ifempty HKCU "Software\Classes\SystemFileAssociations\.${EXT}\shell"
@@ -56,6 +74,8 @@
 
 !macro NZ_CLEAN
   !insertmacro NZ_ALL REMOVE
+  DeleteRegKey HKCU "Software\Classes\*\shell\NapZip"
+  DeleteRegKey HKCU "Software\Classes\Directory\shell\NapZip"
   DeleteRegKey HKCU "Software\Classes\*\shell\NapZip3Zip"
   DeleteRegKey HKCU "Software\Classes\*\shell\NapZip4Options"
   DeleteRegKey HKCU "Software\Classes\Directory\shell\NapZip3Zip"
@@ -79,10 +99,10 @@
   WriteRegStr HKCU "Software\RegisteredApplications" "NapZip" "${NZ_CAP}"
   !insertmacro NZ_ALL ADD
 
-  !insertmacro NZ_VERB "Software\Classes\*\shell\NapZip3Zip" "NapZip: ضغط إلى ZIP" "--zip"
-  !insertmacro NZ_VERB "Software\Classes\*\shell\NapZip4Options" "NapZip: ضغط بخيارات…" "--compress"
-  !insertmacro NZ_VERB "Software\Classes\Directory\shell\NapZip3Zip" "NapZip: ضغط إلى ZIP" "--zip"
-  !insertmacro NZ_VERB "Software\Classes\Directory\shell\NapZip4Options" "NapZip: ضغط بخيارات…" "--compress"
+  !insertmacro NZ_MENU "Software\Classes\*\shell\NapZip"
+  !insertmacro NZ_COMPRESS "Software\Classes\*\shell\NapZip"
+  !insertmacro NZ_MENU "Software\Classes\Directory\shell\NapZip"
+  !insertmacro NZ_COMPRESS "Software\Classes\Directory\shell\NapZip"
   SetRegView lastused
 
   ; Ask Explorer to notice the new file type.

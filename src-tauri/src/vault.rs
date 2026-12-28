@@ -1,8 +1,9 @@
 //! Saved passwords. Windows encrypts them for this user account (DPAPI): the
 //! file is useless on another computer or for another user.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde::{Deserialize, Serialize};
 
@@ -23,12 +24,32 @@ pub struct Shown {
 pub struct Vault {
     file: PathBuf,
     items: Mutex<Vec<Item>>,
+    /// The file is there but could not be read: it is put aside, not written over.
+    bad: AtomicBool,
+    /// Something to tell the user, once: `restored` or `lost`.
+    trouble: Mutex<Option<&'static str>>,
+}
+
+fn load(file: &Path) -> Option<Vec<Item>> {
+    std::fs::read(file).ok().and_then(|b| dpapi::unprotect(&b)).and_then(|b| serde_json::from_slice(&b).ok())
 }
 
 impl Vault {
     pub fn open(file: PathBuf) -> Self {
-        let items = std::fs::read(&file).ok().and_then(|b| dpapi::unprotect(&b)).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-        Vault { file, items: Mutex::new(items) }
+        let there = file.exists();
+        let backup = file.with_extension("bak.bin");
+        let (items, bad, trouble) = match load(&file) {
+            Some(v) => (v, false, None),
+            None => match load(&backup) {
+                Some(v) => (v, there, Some("restored")),
+                None => (vec![], there, there.then_some("lost")),
+            },
+        };
+        Vault { file, items: Mutex::new(items), bad: AtomicBool::new(bad), trouble: Mutex::new(trouble) }
+    }
+
+    pub fn trouble(&self) -> Option<&'static str> {
+        self.trouble.lock().unwrap().take()
     }
 
     fn save(&self, items: &[Item]) -> Result<(), String> {
@@ -37,8 +58,18 @@ impl Vault {
         if let Some(d) = self.file.parent() {
             std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
         }
-        let tmp = self.file.with_extension("tmp");
-        std::fs::write(&tmp, enc).and_then(|_| std::fs::rename(&tmp, &self.file)).map_err(|e| format!("failed:{e}"))
+        if self.bad.load(Ordering::SeqCst) {
+            std::fs::rename(&self.file, self.file.with_extension("bad.bin")).map_err(|_| "failed:vault")?;
+            self.bad.store(false, Ordering::SeqCst);
+        }
+        let put = |to: &Path| {
+            let tmp = self.file.with_extension("tmp");
+            std::fs::write(&tmp, &enc).and_then(|_| std::fs::rename(&tmp, to))
+        };
+        put(&self.file).map_err(|e| format!("failed:{e}"))?;
+        // The same content, so a deleted password does not live on in the copy.
+        let _ = put(&self.file.with_extension("bak.bin"));
+        Ok(())
     }
 
     pub fn list(&self) -> Vec<Shown> {
@@ -128,10 +159,26 @@ mod tests {
         v.add("two", "p2").unwrap();
         let raw = std::fs::read(&file).unwrap();
         assert!(!String::from_utf8_lossy(&raw).contains("Secret"));
-        let v = Vault::open(file);
+        let v = Vault::open(file.clone());
         assert_eq!(v.passwords(), ["p2", "Secret-سر-1"]);
+        assert_eq!(v.trouble(), None);
         v.remove(1).unwrap();
         assert_eq!(v.list().len(), 1);
+        // Damaged: the copy is used, and the damaged file is kept aside.
+        std::fs::write(&file, b"broken").unwrap();
+        let v = Vault::open(file.clone());
+        assert_eq!((v.passwords(), v.trouble(), v.trouble()), (vec!["p2".to_string()], Some("restored"), None));
+        v.add("three", "p3").unwrap();
+        assert_eq!(std::fs::read(file.with_extension("bad.bin")).unwrap(), b"broken");
+        assert_eq!(Vault::open(file.clone()).passwords(), ["p3", "p2"]);
+        // Both damaged: said once, and still never written over.
+        std::fs::write(&file, b"broken2").unwrap();
+        std::fs::write(file.with_extension("bak.bin"), b"x").unwrap();
+        let v = Vault::open(file.clone());
+        assert_eq!((v.list().len(), v.trouble()), (0, Some("lost")));
+        assert_eq!(std::fs::read(&file).unwrap(), b"broken2");
+        v.add("four", "p4").unwrap();
+        assert_eq!(std::fs::read(file.with_extension("bad.bin")).unwrap(), b"broken2");
         let _ = std::fs::remove_dir_all(dir);
     }
 }

@@ -380,14 +380,20 @@ pub fn extract(eng: &Engine, o: &ExtractOpts, progress: Progress, cancel: &Cance
     }
     let (target, one) = plan(&l, o);
     let fresh = !paths::exists(&target);
+    // In a folder that was already there, only what this job creates may be removed.
+    let ours: Vec<PathBuf> = if fresh { vec![target.clone()] } else { tops(&l.entries).into_iter().map(|t| target.join(native(t))).filter(|p| !paths::exists(p)).collect() };
     let r = unpack(eng, &o.archive, &target, &[], o.conflict, pw, progress, cancel);
     let warnings = match r {
         Ok(w) => w,
         Err(e) => {
             // Half a folder is worse than none. A damaged archive is the
             // exception: what came out of it may be all there is.
-            if fresh && e != Error::Damaged {
-                let _ = std::fs::remove_dir_all(&target);
+            let left = ours.iter().find(|p| p.is_file() || std::fs::read_dir(p).is_ok_and(|mut d| d.next().is_some()));
+            match left {
+                Some(p) if e == Error::Damaged => return Err(Error::Partial(if p.is_dir() { p.clone() } else { target })),
+                _ => ours.iter().for_each(|p| {
+                    let _ = if p.is_dir() { std::fs::remove_dir_all(p) } else { std::fs::remove_file(p) };
+                }),
             }
             return Err(e);
         }
@@ -615,4 +621,51 @@ pub fn rename(eng: &Engine, archive: &Path, item: &str, name: &str, pw: Option<&
     a.push(list_file(tmp.path(), "rn.txt", [native(item), native(&to)])?);
     eng.run(&a, if l.encrypted { pw } else { None }, &quiet, cancel)?;
     Ok(to)
+}
+
+// ---------------------------------------------------------------- undo
+
+/// The archive as it was before an edit. 7-Zip writes a new file and swaps it
+/// in, so a hard link keeps the old one without copying it.
+pub struct Undo {
+    archive: PathBuf,
+    kept: PathBuf,
+    stage: Stage,
+    after: Option<(u64, std::time::SystemTime)>,
+}
+
+fn stamp(p: &Path) -> Option<(u64, std::time::SystemTime)> {
+    std::fs::metadata(p).ok().and_then(|m| Some((m.len(), m.modified().ok()?)))
+}
+
+impl Undo {
+    /// `None` when the disk cannot link and the archive is too big to copy.
+    pub fn before(archive: &Path) -> Option<Undo> {
+        let stage = Stage::new(archive.parent()?).ok()?;
+        let kept = stage.path().join("before");
+        if std::fs::hard_link(archive, &kept).is_err() {
+            if std::fs::metadata(archive).ok()?.len() > 200 << 20 {
+                return None;
+            }
+            std::fs::copy(archive, &kept).ok()?;
+        }
+        Some(Undo { archive: archive.into(), kept, stage, after: None })
+    }
+    /// Call when the edit is done: later changes by anyone else cancel the undo.
+    pub fn done(&mut self) {
+        self.after = stamp(&self.archive);
+    }
+    pub fn folder(&self) -> &Path {
+        self.stage.path()
+    }
+    pub fn archive(&self) -> &Path {
+        &self.archive
+    }
+    pub fn restore(self) -> Result<()> {
+        if self.after.is_none() || stamp(&self.archive) != self.after {
+            return Err(Error::NotFound);
+        }
+        std::fs::rename(&self.kept, &self.archive)?;
+        Ok(())
+    }
 }

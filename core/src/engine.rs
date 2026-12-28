@@ -15,6 +15,8 @@ pub enum Error {
     PasswordChars,
     NotArchive,
     Damaged,
+    /// Damaged, but part of it came out and is here.
+    Partial(PathBuf),
     MissingVolume,
     Unsupported,
     DiskFull,
@@ -51,6 +53,7 @@ impl Error {
             Error::Empty => "empty",
             Error::Cancelled => "cancelled",
             Error::NoEngine => "noEngine",
+            Error::Partial(p) => return format!("partial:{}", p.display()),
             Error::Failed(m) => return format!("failed:{m}"),
         }
         .to_string()

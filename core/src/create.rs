@@ -38,6 +38,8 @@ pub struct Created {
     pub source_size: u64,
     /// Files that could not be read and were left out.
     pub skipped: Vec<String>,
+    /// The archive it replaced is in the Recycle Bin.
+    pub binned: bool,
 }
 
 pub fn size_of(p: &Path) -> u64 {
@@ -50,6 +52,12 @@ pub fn size_of(p: &Path) -> u64 {
 }
 
 pub fn create(eng: &Engine, o: &CreateOpts, progress: Progress, cancel: &Cancel) -> Result<Created> {
+    create_with(eng, o, progress, cancel, &|_| false)
+}
+
+/// `put_away` gets the files being replaced, once the new archive is ready. It
+/// returns true when it moved them somewhere safe (the Recycle Bin).
+pub fn create_with(eng: &Engine, o: &CreateOpts, progress: Progress, cancel: &Cancel, put_away: &dyn Fn(&[PathBuf]) -> bool) -> Result<Created> {
     if o.sources.is_empty() {
         return Err(Error::Empty);
     }
@@ -139,21 +147,42 @@ pub fn create(eng: &Engine, o: &CreateOpts, progress: Progress, cancel: &Cancel)
         archive::test(eng, &parts[0], &[], pw, &quiet, cancel)?;
     }
     cancel.check()?;
+    let mut old: Vec<PathBuf> = Vec::new();
     if o.overwrite {
-        for old in [&o.dest, &first] {
-            if paths::exists(old) {
-                for p in paths::all_parts(old) {
-                    std::fs::remove_file(p)?;
-                }
+        for p in [&o.dest, &first].into_iter().filter(|p| paths::exists(p)).flat_map(|p| paths::all_parts(p)) {
+            if !old.contains(&p) {
+                old.push(p);
             }
         }
     }
+    // The old archive leaves its place only now, and comes back if the new one cannot take it.
+    let binned = !old.is_empty() && put_away(&old);
+    let aside = Stage::new(dir)?;
+    let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new();
     let size = parts.iter().map(|p| size_of(p)).sum();
     let mut done = Vec::new();
-    for p in &parts {
-        let to = dir.join(p.file_name().unwrap());
-        std::fs::rename(p, &to)?;
-        done.push(to);
+    let swap = || -> Result<()> {
+        for p in old.iter().filter(|p| paths::exists(p)) {
+            let to = aside.path().join(p.file_name().unwrap());
+            std::fs::rename(p, &to)?;
+            moved.push((to, p.clone()));
+        }
+        for p in &parts {
+            let to = dir.join(p.file_name().unwrap());
+            std::fs::rename(p, &to)?;
+            done.push(to);
+        }
+        Ok(())
+    };
+    let swapped = { let mut swap = swap; swap() };
+    if let Err(e) = swapped {
+        done.iter().for_each(|p| {
+            let _ = std::fs::remove_file(p);
+        });
+        for (from, to) in &moved {
+            let _ = std::fs::rename(from, to);
+        }
+        return Err(e);
     }
     Ok(Created {
         file: done[0].clone(),
@@ -161,6 +190,7 @@ pub fn create(eng: &Engine, o: &CreateOpts, progress: Progress, cancel: &Cancel)
         size,
         source_size: o.sources.iter().map(|s| size_of(s)).sum(),
         skipped: result.warnings,
+        binned,
     })
 }
 
@@ -177,7 +207,8 @@ pub fn convert(eng: &Engine, archive_path: &Path, password: Option<String>, to: 
         &ExtractOpts { archive: archive_path.into(), dest: stage.path().into(), mode: Mode::Here, conflict: Conflict::Rename, password, ..Default::default() },
         &half(0),
         cancel,
-    )?;
+    )
+    .map_err(|e| if matches!(e, Error::Partial(_)) { Error::Damaged } else { e })?;
     let sources: Vec<PathBuf> = std::fs::read_dir(stage.path())?.flatten().map(|e| e.path()).collect();
     if sources.is_empty() {
         return Err(Error::Empty);

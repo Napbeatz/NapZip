@@ -11,7 +11,7 @@
 </head>
 <body>
 <header class="top">
-  <div class="brand"><img src="img/logo.png" alt=""><div><b>NapZip</b><small>الملفات المضغوطة</small></div></div>
+  <button class="brand" id="brand" title="الصفحة الرئيسية"><img src="img/logo.png" alt=""><span><b>NapZip</b><small>الملفات المضغوطة</small></span></button>
   <div class="top-btns">
     <button id="btnOpen" class="btn sm"><span data-ic="folder-open"></span><span>فتح ملف</span></button>
     <button id="btnNew" class="btn sm"><span data-ic="file-archive"></span><span>ضغط ملفات</span></button>
@@ -25,9 +25,12 @@
 </header>
 <div id="updBar" class="upd" hidden>
   <span class="upd-dot"></span><b id="updTitle"></b><span class="grow"></span>
+  <button id="updNotes" class="btn sm">ما الجديد</button>
   <button id="updNow" class="btn sm primary">تحديث الآن</button>
   <button id="updLater" class="btn sm ghost">لاحقًا</button>
 </div>
+
+<div id="tabs" class="tabs" role="tablist" aria-label="الملفات المفتوحة" hidden></div>
 
 <main class="main">
   <section id="home" class="home"><div class="home-in">
@@ -64,7 +67,6 @@
       <button id="bConvert" class="btn sm opt" title="تحويل إلى صيغة أخرى"><span data-ic="refresh-cw"></span><span>تحويل</span></button>
       <span class="grow"></span>
       <button id="bSide" class="icon-btn sm" title="المعاينة" aria-label="المعاينة"><span data-ic="panel-left"></span></button>
-      <button id="bClose" class="icon-btn sm" title="إغلاق الملف" aria-label="إغلاق الملف"><span data-ic="x"></span></button>
     </div>
     <div class="path">
       <button id="bUp" class="icon-btn sm" title="المجلد السابق" aria-label="المجلد السابق"><span data-ic="arrow-up"></span></button>
@@ -89,6 +91,7 @@
 <div id="toasts" class="toasts" aria-live="polite"></div>
 <div id="modal" class="modal" hidden><div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="mTitle">
   <div class="m-head"><h3 id="mTitle"></h3><button id="mX" class="m-x" title="إغلاق" aria-label="إغلاق"><span data-ic="x"></span></button></div><div id="mBody" class="m-body"></div><div id="mBtns" class="m-btns"></div></div></div>
+<div id="ask" class="modal ask" hidden></div>
 
 <script src="vendor/glyphs.js"></script>
 <script src="js/common.js"></script>

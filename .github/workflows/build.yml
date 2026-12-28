@@ -70,6 +70,9 @@ jobs:
       - name: ضغط وفك وتقسيم وتعديل وكلمات سر وأسماء عربية على ملفات حقيقية
         shell: bash
         run: NAPZIP_7Z="$(cygpath -w "$PWD/engine/7z.exe")" cargo test --release --manifest-path core/Cargo.toml
+      - name: قائمة NapZip في مستكشف ويندوز
+        shell: pwsh
+        run: ./tests/menu.ps1
       - name: تجهيز ملفات الواجهة
         shell: bash
         run: |

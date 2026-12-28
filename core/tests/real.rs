@@ -345,3 +345,80 @@ fn stored_zip(name: &[u8], data: &[u8]) -> Vec<u8> {
     z.extend([0, 0]);
     z
 }
+
+/// Cancelling must not leave half a folder, and must not touch what was there.
+#[test]
+fn cancel_leaves_nothing_behind() {
+    let b = Box_::new();
+    let mut x = 9u64;
+    for i in 0..40 {
+        let d: Vec<u8> = (0..250_000)
+            .flat_map(|_| {
+                x = x.wrapping_mul(6364136223846793005).wrapping_add(1);
+                x.to_le_bytes()
+            })
+            .collect();
+        let p = b.p(&format!("مشروع/{i}.bin"));
+        fs::create_dir_all(p.parent().unwrap()).unwrap();
+        fs::write(p, d).unwrap();
+    }
+    let o = CreateOpts { sources: vec![b.p("مشروع")], dest: b.p("p.7z"), format: "7z".into(), level: 5, ..Default::default() };
+    let a = create::create(&eng(), &o, &quiet, &c()).unwrap().file;
+    b.write("out/mine.txt", "x");
+    let cancel = c();
+    let stop = cancel.clone();
+    let r = archive::extract(&eng(), &ExtractOpts { archive: a.clone(), dest: b.p("out"), ..Default::default() }, &|p, _| if p.unwrap_or(0) >= 1 { stop.cancel() }, &cancel);
+    assert_eq!(r.unwrap_err(), Error::Cancelled);
+    assert_eq!(fs::read_dir(b.p("out")).unwrap().count(), 1, "only the file that was there");
+    // Damaged: what came out stays, and the error says where.
+    let mut d = fs::read(&a).unwrap();
+    let n = d.len() / 2;
+    for x in &mut d[n..n + 500] {
+        *x ^= 0x55;
+    }
+    fs::write(b.p("bad.7z"), d).unwrap();
+    let r = archive::extract(&eng(), &ExtractOpts { archive: b.p("bad.7z"), dest: b.p("out"), ..Default::default() }, &quiet, &c());
+    assert_eq!(r.unwrap_err(), Error::Partial(b.p("out/مشروع")));
+    assert!(b.left_over().is_empty());
+}
+
+#[test]
+fn undo_an_edit() {
+    let b = Box_::new();
+    for f in ["zip", "7z", "tar"] {
+        let a = b.make(&format!("u.{f}"), f, |_| {});
+        let before = names(&a, None);
+        let mut u = archive::Undo::before(&a).unwrap();
+        archive::delete(&eng(), &a, &["مصدر".into()], None, &quiet, &c()).unwrap();
+        u.done();
+        assert_ne!(names(&a, None), before, "{f}");
+        u.restore().unwrap();
+        assert_eq!(names(&a, None), before, "{f}");
+        // Changed by someone else since: the undo steps aside.
+        let mut u = archive::Undo::before(&a).unwrap();
+        archive::rename(&eng(), &a, "notes.txt", "n.txt", None, &c()).unwrap();
+        u.done();
+        archive::delete(&eng(), &a, &["n.txt".into()], None, &quiet, &c()).unwrap();
+        assert!(u.restore().is_err());
+        assert!(!names(&a, None).iter().any(|n| n == "n.txt" || n == "notes.txt"), "{f}");
+    }
+    assert!(b.left_over().is_empty());
+}
+
+#[test]
+fn replacing_keeps_the_old_one_until_the_new_is_ready() {
+    let b = Box_::new();
+    let a = b.make("r.zip", "zip", |_| {});
+    let old = fs::read(&a).unwrap();
+    let o = CreateOpts { sources: vec![b.p("notes.txt")], dest: a.clone(), format: "zip".into(), level: 5, overwrite: true, ..Default::default() };
+    let r = create::create_with(&eng(), &o, &quiet, &c(), &|p| {
+        assert_eq!(fs::read(&p[0]).unwrap(), old);
+        fs::rename(&p[0], b.p("bin.zip")).is_ok()
+    });
+    assert!(r.unwrap().binned);
+    assert_eq!(names(&a, None), ["notes.txt"]);
+    assert_eq!(fs::read(b.p("bin.zip")).unwrap(), old);
+    // No Recycle Bin (a network drive): replaced all the same.
+    assert!(!create::create(&eng(), &o, &quiet, &c()).unwrap().binned);
+    assert!(b.left_over().is_empty());
+}

@@ -8,3 +8,4 @@ src-tauri/gen/
 *.pem
 *.pfx
 .env*
+tests/menu-test.exe
